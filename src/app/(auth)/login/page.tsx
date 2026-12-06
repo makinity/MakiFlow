@@ -42,18 +42,18 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="relative flex min-h-screen items-center justify-center px-4">
       <div className="absolute top-5 right-5">
         <ThemeToggle />
       </div>
 
-      <div className="w-full max-w-md rounded-3xl border border-border bg-surface p-8 shadow-2xl">
+      <div className="w-full max-w-md rounded-3xl border border-[var(--border-strong)] bg-surface p-8 shadow-[0_20px_50px_rgba(0,0,0,0.45),0_0_0_1px_rgba(59,130,246,0.12)] backdrop-blur-xl">
         <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-accent-foreground shadow-[0_0_20px_rgba(59,130,246,0.45)]">
             <Film className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">MakiFlow</h1>
+            <h1 className="text-gradient text-xl font-bold tracking-tight">MakiFlow</h1>
             <p className="text-xs text-muted">
               Invite-only AI Image &amp; Video Studio
             </p>

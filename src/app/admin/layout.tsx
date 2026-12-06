@@ -23,20 +23,22 @@ export default async function AdminLayout({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+    <div className="min-h-screen flex flex-col text-foreground">
+      <header className="sticky top-0 z-30 px-4 pt-3 sm:px-6">
+        <div className="mx-auto flex h-13 max-w-7xl items-center justify-between gap-4 rounded-full border border-border bg-[var(--nav-bg)] px-3.5 shadow-[0_8px_32px_rgba(0,0,0,0.28),0_0_0_1px_rgba(59,130,246,0.08)] backdrop-blur-xl">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition hover:bg-surface-elevated hover:text-foreground"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-3 py-1.5 text-xs font-medium text-muted transition hover:border-[var(--border-strong)] hover:text-foreground"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Studio
             </Link>
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <Film className="h-4 w-4" />
-              <span>MakiFlow Admin</span>
+            <div className="flex items-center gap-2 text-sm font-bold">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-[0_0_14px_rgba(59,130,246,0.4)]">
+                <Film className="h-3.5 w-3.5" />
+              </span>
+              <span className="text-gradient">MakiFlow Admin</span>
             </div>
           </div>
 

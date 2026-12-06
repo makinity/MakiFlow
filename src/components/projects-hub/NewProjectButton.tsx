@@ -46,7 +46,7 @@ export function NewProjectButton({ onCreate }: NewProjectButtonProps) {
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-7 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/20 bg-zinc-800/80 px-6 py-3.5 text-sm font-medium text-white shadow-2xl backdrop-blur-xl transition hover:scale-[1.02] hover:bg-zinc-700/90 dark:bg-zinc-700/75 dark:hover:bg-zinc-600/85"
+        className="fixed bottom-7 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-accent px-6 py-3.5 text-sm font-semibold text-accent-foreground shadow-[0_12px_36px_rgba(37,99,235,0.45)] backdrop-blur-xl transition hover:scale-[1.03] hover:brightness-110"
       >
         <Plus className="h-4 w-4" />
         New project

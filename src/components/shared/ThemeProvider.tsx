@@ -19,15 +19,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY) as Theme | null;
-    const initial: Theme = stored === "light" || stored === "dark" ? stored : "dark";
+    const initial: Theme =
+      stored === "light" || stored === "dark" ? stored : "dark";
     setThemeState(initial);
     document.documentElement.classList.toggle("dark", initial === "dark");
+    document.documentElement.setAttribute("data-theme", initial);
   }, []);
 
   const setTheme = (nextTheme: Theme) => {
     setThemeState(nextTheme);
     window.localStorage.setItem(STORAGE_KEY, nextTheme);
     document.documentElement.classList.toggle("dark", nextTheme === "dark");
+    document.documentElement.setAttribute("data-theme", nextTheme);
   };
 
   const toggleTheme = () => {

@@ -164,7 +164,7 @@ export function FloatingPromptBar({
 
   return (
     <div className="fixed bottom-4 left-1/2 z-30 w-[calc(100%-1.5rem)] max-w-4xl -translate-x-1/2">
-      <div className="rounded-3xl border border-border bg-surface/95 p-3 shadow-2xl backdrop-blur-xl">
+      <div className="rounded-3xl border border-[var(--border-strong)] bg-surface p-3 shadow-[0_16px_48px_rgba(0,0,0,0.4),0_0_0_1px_rgba(59,130,246,0.12)] backdrop-blur-2xl">
         {/* Top bar: Mode Switcher + Model Selector */}
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1 rounded-full bg-surface-elevated p-1">

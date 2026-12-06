@@ -112,18 +112,18 @@ function GenerationProgressOverlay({
       </div>
 
       <div className="relative z-10 flex flex-col items-center gap-1.5">
-        <span className="font-mono text-3xl font-semibold tracking-tight text-foreground tabular-nums">
+        <span className="text-gradient font-mono text-3xl font-bold tracking-tight tabular-nums">
           {percent}%
         </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-[11px] font-medium text-white backdrop-blur">
-          <Loader2 className="h-3 w-3 animate-spin" />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-black/60 px-3 py-1 text-[11px] font-medium text-white backdrop-blur">
+          <Loader2 className="h-3 w-3 animate-spin text-accent" />
           {stageLabel}...
         </span>
       </div>
 
       <div className="absolute inset-x-0 bottom-0 h-1 bg-black/25 dark:bg-white/10">
         <div
-          className="h-full bg-foreground transition-all duration-300 ease-out"
+          className="h-full bg-accent transition-all duration-300 ease-out"
           style={{ width: `${percent}%` }}
         />
       </div>
