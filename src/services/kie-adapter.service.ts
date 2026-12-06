@@ -132,12 +132,38 @@ export function buildKieCreateTaskInput(
     };
   }
 
-  // 7. Sora / Wan / Hailuo video models
-  if (
-    kieId.includes("sora") ||
-    kieId.includes("wan/") ||
-    kieId.includes("hailuo")
-  ) {
+  // 7. Grok Imagine Video 1.5 (supports text, start frame, and up to 7 reference image_urls)
+  if (kieId.includes("grok-imagine")) {
+    const refs = [
+      ...(inputs.startFrameUrl ? [inputs.startFrameUrl] : []),
+      ...inputs.ingredientUrls,
+    ].slice(0, 7);
+
+    return {
+      prompt: inputs.prompt,
+      aspect_ratio: inputs.aspectRatio ?? "9:16",
+      ...(inputs.duration ? { duration: inputs.duration } : {}),
+      ...(inputs.resolution ? { resolution: inputs.resolution } : {}),
+      ...(refs.length > 0 ? { image_urls: refs } : {}),
+    };
+  }
+
+  // 8. Alibaba Wan 3.0 (supports 2-30s, 480P/720P/1080P, start frame & references)
+  if (kieId.includes("wan/")) {
+    return {
+      prompt: inputs.prompt,
+      aspect_ratio: inputs.aspectRatio ?? "9:16",
+      ...(inputs.duration ? { duration: inputs.duration } : {}),
+      ...(inputs.resolution ? { resolution: inputs.resolution } : {}),
+      ...(inputs.startFrameUrl ? { image_url: inputs.startFrameUrl } : {}),
+      ...(inputs.ingredientUrls.length > 0
+        ? { image_urls: inputs.ingredientUrls }
+        : {}),
+    };
+  }
+
+  // 9. Sora / Hailuo video models
+  if (kieId.includes("sora") || kieId.includes("hailuo")) {
     return {
       prompt: inputs.prompt,
       aspect_ratio: inputs.aspectRatio ?? "9:16",
