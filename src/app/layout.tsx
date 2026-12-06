@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 import { DotCanvas } from "@/components/shared/DotCanvas";
+import { NavigationProgress } from "@/components/shared/NavigationProgress";
 import { ThemeProvider } from "@/components/shared/ThemeProvider";
 import "./globals.css";
 
@@ -41,6 +42,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col">
+        <NavigationProgress />
         <DotCanvas />
         <div className="relative z-10 flex min-h-full flex-1 flex-col">
           <ThemeProvider>{children}</ThemeProvider>

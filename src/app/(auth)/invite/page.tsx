@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Film, Loader2 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -12,7 +12,75 @@ export default function InviteAcceptPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isInitializing, setIsInitializing] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function hydrateInviteSession() {
+      try {
+        const supabase = createSupabaseBrowserClient();
+        const searchParams = new URLSearchParams(window.location.search);
+        const hashParams = new URLSearchParams(
+          window.location.hash.replace(/^#/, "")
+        );
+
+        const code = searchParams.get("code");
+        const tokenHash = searchParams.get("token_hash");
+        const tokenType = searchParams.get("type") as
+          | "invite"
+          | "recovery"
+          | "email"
+          | null;
+        const accessToken = hashParams.get("access_token");
+        const refreshToken = hashParams.get("refresh_token");
+
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error && active) setErrorMsg(error.message);
+        } else if (tokenHash && tokenType) {
+          const { error } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: tokenType,
+          });
+          if (error && active) setErrorMsg(error.message);
+        } else if (accessToken && refreshToken) {
+          const { error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (error && active) setErrorMsg(error.message);
+        } else {
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+          if (!session && active) {
+            setErrorMsg(
+              "Invite session missing or expired. Please open the link directly from your invite email."
+            );
+          }
+        }
+
+        if (window.location.hash || window.location.search) {
+          window.history.replaceState({}, "", window.location.pathname);
+        }
+      } catch (err) {
+        if (active) {
+          setErrorMsg(
+            err instanceof Error ? err.message : "Unable to verify invite link."
+          );
+        }
+      } finally {
+        if (active) setIsInitializing(false);
+      }
+    }
+
+    void hydrateInviteSession();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleAcceptInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,11 +212,13 @@ export default function InviteAcceptPage() {
 
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || isInitializing}
             className="flex w-full items-center justify-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-accent-foreground transition hover:opacity-90 disabled:opacity-50"
           >
-            {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-            Activate Account
+            {(isLoading || isInitializing) && (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            )}
+            {isInitializing ? "Verifying invite..." : "Activate Account"}
           </button>
         </form>
       </div>

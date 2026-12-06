@@ -18,18 +18,72 @@ export async function inviteUserService(input: {
   email: string;
   fullName?: string;
   role: UserRole;
+  mode?: "invite" | "link" | "password";
+  password?: string;
+  origin?: string;
 }) {
   const admin = createSupabaseAdminClient();
-  const appUrl = (
-    process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+  const baseUrl = (
+    input.origin ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    "http://localhost:3000"
   ).replace(/\/+$/, "");
+
+  const fullName = input.fullName?.trim() || input.email.split("@")[0];
+  const mode = input.mode ?? "invite";
+
+  if (mode === "password") {
+    if (!input.password || input.password.length < 8) {
+      throw new Error("Password must be at least 8 characters.");
+    }
+
+    const { data, error } = await admin.auth.admin.createUser({
+      email: input.email,
+      password: input.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: fullName,
+        role: input.role,
+      },
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return { user: data.user, actionLink: null, mode };
+  }
+
+  if (mode === "link") {
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: "invite",
+      email: input.email,
+      options: {
+        redirectTo: `${baseUrl}/invite`,
+        data: {
+          full_name: fullName,
+          role: input.role,
+        },
+      },
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return {
+      user: data.user,
+      actionLink: data.properties?.action_link ?? null,
+      mode,
+    };
+  }
 
   const { data, error } = await admin.auth.admin.inviteUserByEmail(
     input.email,
     {
-      redirectTo: `${appUrl}/invite`,
+      redirectTo: `${baseUrl}/invite`,
       data: {
-        full_name: input.fullName?.trim() || input.email.split("@")[0],
+        full_name: fullName,
         role: input.role,
       },
     }
@@ -39,7 +93,22 @@ export async function inviteUserService(input: {
     throw new Error(error.message);
   }
 
-  return data.user;
+  return { user: data.user, actionLink: null, mode };
+}
+
+export async function deleteAdminUserService(
+  targetUserId: string,
+  actorUserId: string
+): Promise<void> {
+  if (targetUserId === actorUserId) {
+    throw new Error("You cannot delete your own admin account.");
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.auth.admin.deleteUser(targetUserId);
+  if (error) {
+    throw new Error(error.message);
+  }
 }
 
 export async function updateAdminUserService(

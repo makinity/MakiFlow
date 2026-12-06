@@ -20,12 +20,8 @@ export default async function ProjectDetailPage({
     redirect("/login");
   }
 
-  const project = await getProjectService(id);
-  if (!project) {
-    notFound();
-  }
-
-  const [models, assets, generationsResult] = await Promise.all([
+  const [project, models, assets, generationsResult] = await Promise.all([
+    getProjectService(id),
     listEnabledModelsRepo(),
     listProjectAssetsService({ projectId: id }),
     listGenerationsService({
@@ -33,9 +29,13 @@ export default async function ProjectDetailPage({
       filter: "all",
       includeTrashed: true,
       page: 1,
-      limit: 100,
+      limit: 36,
     }),
   ]);
+
+  if (!project) {
+    notFound();
+  }
 
   return (
     <ProjectStudioShell

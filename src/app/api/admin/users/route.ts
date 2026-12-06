@@ -42,8 +42,17 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const invited = await inviteUserService(parsed.data);
-    return createdResponse(invited, "Invitation sent successfully.");
+    const result = await inviteUserService({
+      ...parsed.data,
+      origin: request.nextUrl.origin,
+    });
+    const message =
+      parsed.data.mode === "password"
+        ? "Account created immediately."
+        : parsed.data.mode === "link"
+          ? "Invite link generated."
+          : "Invitation email sent successfully.";
+    return createdResponse(result, message);
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to invite user.";

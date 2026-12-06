@@ -7,7 +7,10 @@ import {
 } from "@/lib/api-response";
 import { requireAdmin } from "@/lib/auth";
 import { updateUserSchema } from "@/lib/validators/admin.validator";
-import { updateAdminUserService } from "@/services/admin.service";
+import {
+  deleteAdminUserService,
+  updateAdminUserService,
+} from "@/services/admin.service";
 
 const uuidParamSchema = z.string().uuid("Invalid user ID.");
 
@@ -48,6 +51,28 @@ export async function PATCH(
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to update user.";
+    return errorResponse(message, 400);
+  }
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+
+  const { id } = await context.params;
+  if (!uuidParamSchema.safeParse(id).success) {
+    return errorResponse("Invalid user ID.", 400);
+  }
+
+  try {
+    await deleteAdminUserService(id, auth.ctx.userId);
+    return okResponse({ id }, "User removed successfully.");
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to remove user.";
     return errorResponse(message, 400);
   }
 }

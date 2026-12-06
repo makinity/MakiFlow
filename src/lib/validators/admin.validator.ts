@@ -1,10 +1,17 @@
 import { z } from "zod";
 
-export const inviteUserSchema = z.object({
-  email: z.string().trim().email("Valid email address is required."),
-  fullName: z.string().trim().max(120).optional(),
-  role: z.enum(["admin", "editor"]).default("editor"),
-});
+export const inviteUserSchema = z
+  .object({
+    email: z.string().trim().email("Valid email address is required."),
+    fullName: z.string().trim().max(120).optional(),
+    role: z.enum(["admin", "editor"]).default("editor"),
+    mode: z.enum(["invite", "link", "password"]).default("invite"),
+    password: z.string().min(8, "Password must be at least 8 characters.").optional(),
+  })
+  .refine((data) => data.mode !== "password" || Boolean(data.password), {
+    message: "Password is required when creating an account directly.",
+    path: ["password"],
+  });
 
 export const updateUserSchema = z
   .object({

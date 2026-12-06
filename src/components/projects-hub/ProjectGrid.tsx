@@ -2,7 +2,7 @@
 
 import { FolderPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProjectCardDTO } from "@/services/project.service";
 import { NewProjectButton } from "./NewProjectButton";
 import { ProjectCard } from "./ProjectCard";
@@ -18,6 +18,7 @@ export function ProjectGrid({ initialProjects }: ProjectGridProps) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<ProjectSortField>("last_activity_at");
   const [isLoading, setIsLoading] = useState(false);
+  const isFirstMountRef = useRef(true);
 
   const fetchProjects = useCallback(
     async (query: string, sortField: ProjectSortField) => {
@@ -47,6 +48,10 @@ export function ProjectGrid({ initialProjects }: ProjectGridProps) {
   );
 
   useEffect(() => {
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
       void fetchProjects(search, sort);
     }, 220);
