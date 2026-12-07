@@ -1,11 +1,19 @@
 "use client";
 
-import { Search, Sparkles, Trash2 } from "lucide-react";
+import { Search, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
 import type { GenerationCardDTO } from "@/services/generation.service";
 import type { MediaAssetDTO } from "@/services/storage.service";
+import { isPolicyFlaggedError } from "@/utils/moderation";
 import { GenerationCard } from "./GenerationCard";
 
-export type FeedFilter = "all" | "image" | "video" | "pinned" | "expired" | "trash";
+export type FeedFilter =
+  | "all"
+  | "image"
+  | "video"
+  | "pinned"
+  | "flagged"
+  | "expired"
+  | "trash";
 
 interface MediaFeedGridProps {
   generations: GenerationCardDTO[];
@@ -32,6 +40,7 @@ const FILTERS: { id: FeedFilter; label: string }[] = [
   { id: "image", label: "Images" },
   { id: "video", label: "Videos" },
   { id: "pinned", label: "Pinned" },
+  { id: "flagged", label: "Flagged" },
   { id: "expired", label: "Expired" },
   { id: "trash", label: "Bin" },
 ];
@@ -56,6 +65,12 @@ export function MediaFeedGrid({
   onExpand,
 }: MediaFeedGridProps) {
   const binCount = generations.filter((g) => Boolean(g.deleted_at)).length;
+  const flaggedCount = generations.filter(
+    (g) =>
+      !g.deleted_at &&
+      g.status === "failed" &&
+      isPolicyFlaggedError(g.error_message)
+  ).length;
 
   const filtered = generations.filter((gen) => {
     const isTrashed = Boolean(gen.deleted_at);
@@ -77,6 +92,9 @@ export function MediaFeedGrid({
     if (filter === "image") return gen.mode === "create_image";
     if (filter === "video") return gen.mode !== "create_image";
     if (filter === "pinned") return gen.output_asset?.is_pinned === true;
+    if (filter === "flagged") {
+      return gen.status === "failed" && isPolicyFlaggedError(gen.error_message);
+    }
     if (filter === "expired") {
       return Boolean(gen.output_asset?.is_expired);
     }
@@ -100,7 +118,13 @@ export function MediaFeedGrid({
               }`}
             >
               {f.id === "trash" && <Trash2 className="h-3 w-3" />}
+              {f.id === "flagged" && <ShieldAlert className="h-3 w-3 text-amber-400" />}
               {f.label}
+              {f.id === "flagged" && flaggedCount > 0 && (
+                <span className="rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[10px] text-amber-300">
+                  {flaggedCount}
+                </span>
+              )}
               {f.id === "trash" && binCount > 0 && (
                 <span className="rounded-full bg-black/20 px-1.5 py-0.2 text-[10px]">
                   {binCount}

@@ -81,6 +81,23 @@ export async function getAssetAccessUrl(
   return createPresignedDownloadUrl(key, expiresInSeconds);
 }
 
+export async function uploadBufferToR2(params: {
+  key: string;
+  body: Buffer;
+  contentType: string;
+}): Promise<void> {
+  const { bucketName } = getR2Config();
+  await getR2Client().send(
+    new PutObjectCommand({
+      Bucket: bucketName,
+      Key: params.key,
+      Body: params.body,
+      ContentType: params.contentType,
+      ContentLength: params.body.byteLength,
+    })
+  );
+}
+
 export async function uploadRemoteUrlToR2(params: {
   sourceUrl: string;
   targetKey: string;

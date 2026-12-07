@@ -14,12 +14,14 @@ import {
   Plus,
   RotateCcw,
   Scissors,
+  ShieldAlert,
   Trash2,
   Undo2,
 } from "lucide-react";
 import type { GenerationCardDTO } from "@/services/generation.service";
 import type { MediaAssetDTO } from "@/services/storage.service";
 import { formatProjectTimestamp } from "@/utils/formatters";
+import { isPolicyFlaggedError } from "@/utils/moderation";
 
 interface GenerationCardProps {
   generation: GenerationCardDTO;
@@ -199,20 +201,63 @@ export function GenerationCard({
     );
   }
 
-  // 2. Failed job state
+  // 2. Flagged by Safety / Policy vs Technical Failure state
   if (generation.status === "failed") {
+    const isFlagged = isPolicyFlaggedError(generation.error_message);
+
     return (
-      <div className="mb-4 break-inside-avoid flex flex-col overflow-hidden rounded-2xl border border-red-500/30 bg-surface">
-        <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-red-500/5 px-4 text-center">
-          <AlertCircle className="h-6 w-6 text-red-400" />
-          <p className="text-xs font-medium text-red-300">Generation failed</p>
-          <p className="line-clamp-2 text-[11px] text-red-400/80">
-            {generation.error_message || "Unknown Kie.ai error"}
-          </p>
+      <div
+        className={`mb-4 break-inside-avoid flex flex-col overflow-hidden rounded-2xl border bg-surface ${
+          isFlagged ? "border-amber-500/40" : "border-red-500/30"
+        }`}
+      >
+        <div
+          style={{ aspectRatio: aspectCss }}
+          className={`relative flex w-full flex-col items-center justify-center gap-2 px-5 text-center ${
+            isFlagged ? "bg-amber-500/5" : "bg-red-500/5"
+          }`}
+        >
+          <div className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5">
+            <span className="rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur">
+              {modelLabel}
+            </span>
+            {isFlagged && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/90 px-2 py-0.5 text-[10px] font-semibold text-black">
+                <ShieldAlert className="h-2.5 w-2.5" />
+                Flagged
+              </span>
+            )}
+          </div>
+
+          {isFlagged ? (
+            <>
+              <ShieldAlert className="h-7 w-7 text-amber-400" />
+              <p className="text-xs font-semibold text-amber-300">
+                Blocked by Content Safety Policy
+              </p>
+              <p className="max-w-[260px] text-[11px] leading-relaxed text-muted">
+                No credits were charged. Adjust sensitive wording or reference
+                images and try again.
+              </p>
+              <p className="line-clamp-2 max-w-[260px] rounded-lg bg-black/25 px-2.5 py-1 text-[10px] text-amber-200/80">
+                {generation.error_message}
+              </p>
+            </>
+          ) : (
+            <>
+              <AlertCircle className="h-6 w-6 text-red-400" />
+              <p className="text-xs font-medium text-red-300">
+                Generation failed
+              </p>
+              <p className="line-clamp-2 text-[11px] text-red-400/80">
+                {generation.error_message || "Unknown generation error"}
+              </p>
+            </>
+          )}
         </div>
         <div className="flex items-center justify-between gap-2 p-3">
           <span className="text-[11px] font-medium text-muted">
-            {modelLabel}
+            {formatProjectTimestamp(generation.created_at)}
           </span>
           <div className="flex items-center gap-1.5">
             {!isTrashed ? (
@@ -220,10 +265,14 @@ export function GenerationCard({
                 <button
                   type="button"
                   onClick={() => onReusePrompt(generation)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-surface-elevated px-2.5 py-1 text-[11px] font-medium hover:text-foreground"
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                    isFlagged
+                      ? "bg-amber-500 text-black hover:brightness-110"
+                      : "border border-border bg-surface-elevated hover:text-foreground"
+                  }`}
                 >
                   <RotateCcw className="h-3 w-3" />
-                  Retry
+                  {isFlagged ? "Tweak Prompt" : "Retry"}
                 </button>
                 <button
                   type="button"

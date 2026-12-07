@@ -13,6 +13,7 @@ import {
   createPresignedUploadUrl,
   deleteObjectFromR2,
   getAssetAccessUrl,
+  uploadBufferToR2,
 } from "@/lib/r2";
 import {
   createAssetRepo,
@@ -192,6 +193,80 @@ export async function confirmAssetUploadService(
     file_name: input.fileName,
     mime_type: input.mimeType,
     file_size_bytes: input.fileSizeBytes,
+    duration_seconds: input.durationSeconds ?? null,
+    width: input.width ?? null,
+    height: input.height ?? null,
+    is_pinned: isPinned,
+    expires_at: isPinned ? null : computeExpiryIso(),
+  });
+
+  await updateProjectRepo(input.projectId, {
+    last_activity_at: new Date().toISOString(),
+    ...(!project.cover_asset_id && input.assetType !== "audio"
+      ? { cover_asset_id: asset.id }
+      : {}),
+  });
+
+  return attachAccessUrl(asset);
+}
+
+export async function directUploadAssetService(
+  ctx: AuthenticatedContext,
+  input: {
+    projectId: string;
+    fileName: string;
+    mimeType: string;
+    buffer: Buffer;
+    assetType: AssetType;
+    sourceType: "upload_ingredient" | "upload_vo" | "extracted_frame";
+    durationSeconds?: number | null;
+    width?: number | null;
+    height?: number | null;
+  }
+): Promise<MediaAssetDTO> {
+  if (!validateMimeMatchesType(input.assetType, input.mimeType)) {
+    throw new Error(
+      `MIME type "${input.mimeType}" is not allowed for ${input.assetType} uploads.`
+    );
+  }
+
+  const maxBytes = MAX_UPLOAD_BYTES[input.assetType];
+  if (input.buffer.byteLength > maxBytes) {
+    throw new Error(
+      `File size exceeds limit of ${Math.round(maxBytes / (1024 * 1024))} MB.`
+    );
+  }
+
+  const project = await getProjectByIdRepo(input.projectId);
+  if (!project) {
+    throw new Error("Project not found.");
+  }
+
+  const storagePrefix: StoragePrefix =
+    input.sourceType === "upload_ingredient" || input.sourceType === "upload_vo"
+      ? R2_PREFIXES.PINNED
+      : R2_PREFIXES.GENERATIONS;
+
+  const ext = getExtensionFromMime(input.mimeType, input.fileName);
+  const r2Key = `${storagePrefix}/${input.projectId}/${crypto.randomUUID()}.${ext}`;
+
+  await uploadBufferToR2({
+    key: r2Key,
+    body: input.buffer,
+    contentType: input.mimeType,
+  });
+
+  const isPinned = storagePrefix === R2_PREFIXES.PINNED;
+  const asset = await createAssetRepo({
+    project_id: input.projectId,
+    uploaded_by: ctx.userId,
+    r2_key: r2Key,
+    storage_prefix: storagePrefix,
+    asset_type: input.assetType,
+    source_type: input.sourceType,
+    file_name: input.fileName,
+    mime_type: input.mimeType,
+    file_size_bytes: input.buffer.byteLength,
     duration_seconds: input.durationSeconds ?? null,
     width: input.width ?? null,
     height: input.height ?? null,

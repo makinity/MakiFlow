@@ -42,6 +42,11 @@ interface FloatingPromptBarProps {
     targetSlot: "startFrame" | "endFrame" | "ingredients",
     assetId: string
   ) => void;
+  onDropFiles: (
+    files: FileList,
+    targetSlot?: "startFrame" | "endFrame" | "sourceVideo" | "audioVo" | "ingredients"
+  ) => Promise<void>;
+  isUploadingFile: boolean;
   onSubmit: () => Promise<void>;
   isSubmitting: boolean;
   errorMsg: string | null;
@@ -70,11 +75,14 @@ export function FloatingPromptBar({
   onChangeDraft,
   onOpenAssetPicker,
   onDropAssetOnSlot,
+  onDropFiles,
+  isUploadingFile,
   onSubmit,
   isSubmitting,
   errorMsg,
 }: FloatingPromptBarProps) {
   const [isExpanded, setIsExpanded] = useState(true);
+  const [isDraggingExternal, setIsDraggingExternal] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -164,7 +172,49 @@ export function FloatingPromptBar({
 
   return (
     <div className="fixed bottom-4 left-1/2 z-30 w-[calc(100%-1.5rem)] max-w-4xl -translate-x-1/2">
-      <div className="rounded-3xl border border-[var(--border-strong)] bg-surface p-3 shadow-[0_16px_48px_rgba(0,0,0,0.4),0_0_0_1px_rgba(59,130,246,0.12)] backdrop-blur-2xl">
+      <div
+        onDragEnter={(e) => {
+          if (e.dataTransfer.types.includes("Files")) {
+            e.preventDefault();
+            setIsDraggingExternal(true);
+          }
+        }}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes("Files")) {
+            e.preventDefault();
+            setIsDraggingExternal(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) {
+            setIsDraggingExternal(false);
+          }
+        }}
+        onDrop={(e) => {
+          if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            e.preventDefault();
+            setIsDraggingExternal(false);
+            void onDropFiles(e.dataTransfer.files);
+          }
+        }}
+        className={`relative rounded-3xl border bg-surface p-3 shadow-[0_16px_48px_rgba(0,0,0,0.4),0_0_0_1px_rgba(59,130,246,0.12)] backdrop-blur-2xl transition ${
+          isDraggingExternal
+            ? "border-accent ring-2 ring-accent/40"
+            : "border-[var(--border-strong)]"
+        }`}
+      >
+        {(isDraggingExternal || isUploadingFile) && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-2 rounded-3xl bg-background/85 text-xs font-medium text-foreground backdrop-blur-sm">
+            {isUploadingFile ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin text-accent" />
+                <span>Uploading dropped file to Cloudflare R2...</span>
+              </>
+            ) : (
+              <span>Drop image, video, or .mp3 VO here to attach</span>
+            )}
+          </div>
+        )}
         {/* Top bar: Mode Switcher + Model Selector */}
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1 rounded-full bg-surface-elevated p-1">
@@ -282,6 +332,7 @@ export function FloatingPromptBar({
                 onDropAsset={(assetId) =>
                   onDropAssetOnSlot("startFrame", assetId)
                 }
+                onDropFiles={(files) => void onDropFiles(files, "startFrame")}
               />
             )}
 
@@ -297,6 +348,7 @@ export function FloatingPromptBar({
                 onDropAsset={(assetId) =>
                   onDropAssetOnSlot("endFrame", assetId)
                 }
+                onDropFiles={(files) => void onDropFiles(files, "endFrame")}
               />
             )}
 
@@ -309,6 +361,7 @@ export function FloatingPromptBar({
                 onClear={() =>
                   onChangeDraft((prev) => ({ ...prev, sourceVideo: null }))
                 }
+                onDropFiles={(files) => void onDropFiles(files, "sourceVideo")}
               />
             )}
 
@@ -353,6 +406,12 @@ export function FloatingPromptBar({
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
                       e.preventDefault();
+                      e.stopPropagation();
+                      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                        setIsDraggingExternal(false);
+                        void onDropFiles(e.dataTransfer.files, "ingredients");
+                        return;
+                      }
                       const assetId = e.dataTransfer.getData(
                         "application/makiflow-asset-id"
                       );
@@ -401,6 +460,15 @@ export function FloatingPromptBar({
                   <button
                     type="button"
                     onClick={() => onOpenAssetPicker("audioVo")}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsDraggingExternal(false);
+                        void onDropFiles(e.dataTransfer.files, "audioVo");
+                      }
+                    }}
                     className={`inline-flex items-center gap-1.5 rounded-xl border border-dashed px-3 py-1.5 text-[11px] font-medium transition ${
                       audioRequired
                         ? "border-amber-500/50 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
@@ -603,12 +671,14 @@ function SlotChip({
   onPick,
   onClear,
   onDropAsset,
+  onDropFiles,
 }: {
   label: string;
   asset: MediaAssetDTO | null;
   onPick: () => void;
   onClear: () => void;
   onDropAsset?: (assetId: string) => void;
+  onDropFiles?: (files: FileList) => void;
 }) {
   if (!asset) {
     return (
@@ -616,9 +686,15 @@ function SlotChip({
         type="button"
         onClick={onPick}
         onDragOver={(e) => {
-          if (onDropAsset) e.preventDefault();
+          if (onDropAsset || onDropFiles) e.preventDefault();
         }}
         onDrop={(e) => {
+          if (onDropFiles && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            onDropFiles(e.dataTransfer.files);
+            return;
+          }
           if (!onDropAsset) return;
           e.preventDefault();
           const assetId = e.dataTransfer.getData("application/makiflow-asset-id");

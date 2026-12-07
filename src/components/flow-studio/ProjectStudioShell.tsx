@@ -17,6 +17,10 @@ import type { AiModel } from "@/types/database";
 import { AssetPickerModal, type PickerSlot } from "./AssetPickerModal";
 import { LightboxModal } from "./LightboxModal";
 import { MediaFeedGrid, type FeedFilter } from "./MediaFeedGrid";
+import {
+  inferAssetTypeFromFile,
+  uploadProjectAssetFile,
+} from "@/utils/uploadAsset";
 
 interface ProjectStudioShellProps {
   project: ProjectCardDTO;
@@ -43,6 +47,7 @@ export function ProjectStudioShell({
   const [pickerSlot, setPickerSlot] = useState<PickerSlot | null>(null);
   const [lightboxGen, setLightboxGen] = useState<GenerationCardDTO | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -422,6 +427,80 @@ export function ProjectStudioShell({
     });
   };
 
+  const handleDropExternalFiles = async (
+    files: FileList,
+    explicitSlot?: PickerSlot
+  ) => {
+    const list = Array.from(files);
+    if (list.length === 0) return;
+
+    setSubmitError(null);
+    setIsUploadingFile(true);
+    try {
+      for (const file of list) {
+        const assetType = inferAssetTypeFromFile(
+          file,
+          explicitSlot === "audioVo" ? "vo" : undefined
+        );
+        const uploaded = await uploadProjectAssetFile({
+          file,
+          projectId: project.id,
+          preferredMode: assetType === "audio" ? "vo" : "ingredient",
+        });
+
+        setAssets((prev) => [uploaded, ...prev]);
+
+        if (explicitSlot) {
+          handleAssignPickedAsset(explicitSlot, uploaded);
+          continue;
+        }
+
+        if (assetType === "audio") {
+          setDraft((prev) => {
+            const currentSupportsVo = models.find(
+              (m) => m.id === prev.modelId
+            )?.supports_audio_vo;
+            const voModel = currentSupportsVo
+              ? prev.modelId
+              : models.find((m) => m.supports_audio_vo)?.id ?? prev.modelId;
+            return {
+              ...prev,
+              mode: "voiceover_sync",
+              modelId: voModel,
+              audioVo: uploaded,
+            };
+          });
+        } else if (assetType === "video") {
+          handleSyncWithVo(uploaded);
+        } else {
+          setDraft((prev) => {
+            const currentModel = models.find((m) => m.id === prev.modelId);
+            if (prev.mode === "frames_to_video") {
+              if (!prev.startFrame) return { ...prev, startFrame: uploaded };
+              if (currentModel?.supports_end_frame && !prev.endFrame) {
+                return { ...prev, endFrame: uploaded };
+              }
+              return { ...prev, startFrame: uploaded };
+            }
+            if (currentModel?.supports_ingredients) {
+              return {
+                ...prev,
+                ingredients: [...prev.ingredients, uploaded],
+              };
+            }
+            return { ...prev, startFrame: uploaded };
+          });
+        }
+      }
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to upload dropped file."
+      );
+    } finally {
+      setIsUploadingFile(false);
+    }
+  };
+
   const handleExportShotsZip = async () => {
     const exportable = [...generations]
       .reverse()
@@ -563,6 +642,8 @@ export function ProjectStudioShell({
         onChangeDraft={setDraft}
         onOpenAssetPicker={setPickerSlot}
         onDropAssetOnSlot={handleDropAssetOnSlot}
+        onDropFiles={handleDropExternalFiles}
+        isUploadingFile={isUploadingFile}
         onSubmit={handleSubmitGeneration}
         isSubmitting={isSubmitting}
         errorMsg={submitError}
