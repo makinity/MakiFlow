@@ -138,3 +138,63 @@ export interface GenerationIngredient {
   asset_id: string;
   sort_order: number;
 }
+
+export type ChatChannelKind = "team" | "dm";
+
+export type ChatMessageType = "text" | "project" | "giphy" | "call_log";
+
+export type ChatCallType = "audio" | "video";
+
+export type ChatCallStatus =
+  | "ringing"
+  | "active"
+  | "ended"
+  | "missed"
+  | "declined";
+
+export interface GiphyMediaPayload {
+  id: string;
+  type: "gif" | "sticker";
+  title: string;
+  preview_url: string;
+  media_url: string;
+  width?: number | null;
+  height?: number | null;
+}
+
+export interface ChatChannel {
+  id: string;
+  kind: ChatChannelKind;
+  slug: string | null;
+  dm_key: string | null;
+  name: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatCall {
+  id: string;
+  channel_id: string;
+  initiator_id: string;
+  call_type: ChatCallType;
+  room_name: string;
+  status: ChatCallStatus;
+  active_participant_ids: string[];
+  started_at: string | null;
+  ended_at: string | null;
+  created_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  channel_id: string;
+  sender_id: string;
+  message_type: ChatMessageType;
+  body: string | null;
+  project_id: string | null;
+  giphy_data: GiphyMediaPayload | null;
+  call_id: string | null;
+  created_at: string;
+  deleted_at: string | null;
+}

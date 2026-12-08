@@ -1,4 +1,4 @@
-import { ArrowLeft, BarChart3, Cpu, Film, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, Cpu, Users } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SignOutButton } from "@/components/layouts/SignOutButton";
@@ -35,9 +35,11 @@ export default async function AdminLayout({
               Studio
             </Link>
             <div className="flex items-center gap-2 text-sm font-bold">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-[0_0_14px_rgba(59,130,246,0.4)]">
-                <Film className="h-3.5 w-3.5" />
-              </span>
+              <img
+                src="/logo-icon.png"
+                alt="MakiFlow logo"
+                className="h-7 w-7 object-contain drop-shadow-[0_0_10px_rgba(59,130,246,0.35)]"
+              />
               <span className="text-gradient">MakiFlow Admin</span>
             </div>
           </div>

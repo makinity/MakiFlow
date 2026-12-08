@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Film, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 
@@ -135,9 +135,11 @@ export default function InviteAcceptPage() {
 
       <div className="w-full max-w-md rounded-3xl border border-[var(--border-strong)] bg-surface p-8 shadow-[0_20px_50px_rgba(0,0,0,0.45),0_0_0_1px_rgba(59,130,246,0.12)] backdrop-blur-xl">
         <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-accent-foreground shadow-[0_0_20px_rgba(59,130,246,0.45)]">
-            <Film className="h-5 w-5" />
-          </div>
+          <img
+            src="/logo-icon.png"
+            alt="MakiFlow logo"
+            className="h-11 w-11 object-contain drop-shadow-[0_0_16px_rgba(59,130,246,0.4)]"
+          />
           <div>
             <h1 className="text-gradient text-xl font-bold tracking-tight">
               Welcome to MakiFlow
