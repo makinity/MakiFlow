@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Download, FolderOpen, Loader2, Upload } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { IngredientsDrawer } from "@/components/ingredients-bin/IngredientsDrawer";
 import {
   FloatingPromptBar,
@@ -13,10 +13,12 @@ import { useRealtimeGenerations } from "@/hooks/useRealtimeGenerations";
 import type { GenerationCardDTO } from "@/services/generation.service";
 import type { ProjectCardDTO } from "@/services/project.service";
 import type { MediaAssetDTO } from "@/services/storage.service";
+import type { StoryboardItemDTO } from "@/services/storyboard.service";
 import type { AiModel } from "@/types/database";
 import { AssetPickerModal, type PickerSlot } from "./AssetPickerModal";
 import { LightboxModal } from "./LightboxModal";
 import { MediaFeedGrid, type FeedFilter } from "./MediaFeedGrid";
+import { StoryboardStrip } from "./StoryboardStrip";
 import {
   inferAssetTypeFromFile,
   uploadProjectAssetFile,
@@ -51,8 +53,32 @@ export function ProjectStudioShell({
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [isUploadingToGallery, setIsUploadingToGallery] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isExportingStoryboard, setIsExportingStoryboard] = useState(false);
+  const [storyboardItems, setStoryboardItems] = useState<StoryboardItemDTO[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/projects/${project.id}/storyboard`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          json: {
+            success: boolean;
+            data?: { items: StoryboardItemDTO[] };
+          } | null
+        ) => {
+          if (!cancelled && json?.success && json.data) {
+            setStoryboardItems(json.data.items);
+          }
+        }
+      )
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id]);
 
   const [draft, setDraft] = useState<PromptDraftState>({
     mode: "create_image",
@@ -575,6 +601,112 @@ export function ProjectStudioShell({
     }
   };
 
+  const handleAddToStoryboard = async (
+    assetId: string,
+    generationId?: string
+  ) => {
+    try {
+      const res = await fetch(`/api/projects/${project.id}/storyboard`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assetId, generationId: generationId ?? null }),
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        success: boolean;
+        data?: StoryboardItemDTO;
+      };
+      if (json.success && json.data) {
+        setStoryboardItems((prev) =>
+          prev.some((i) => i.id === json.data!.id)
+            ? prev
+            : [...prev, json.data!]
+        );
+      }
+    } catch {
+      // Ignore transient error
+    }
+  };
+
+  const handleReorderStoryboard = async (orderedIds: string[]) => {
+    const byId = new Map(storyboardItems.map((i) => [i.id, i]));
+    const reordered = orderedIds
+      .map((id, idx) => {
+        const item = byId.get(id);
+        return item ? { ...item, sort_order: idx } : null;
+      })
+      .filter((i): i is StoryboardItemDTO => i !== null);
+    setStoryboardItems(reordered);
+
+    await fetch(`/api/projects/${project.id}/storyboard`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderedIds }),
+    }).catch(() => {});
+  };
+
+  const handleRemoveFromStoryboard = async (itemId: string) => {
+    setStoryboardItems((prev) => prev.filter((i) => i.id !== itemId));
+    await fetch(
+      `/api/projects/${project.id}/storyboard?itemId=${encodeURIComponent(itemId)}`,
+      { method: "DELETE" }
+    ).catch(() => {});
+  };
+
+  const handleExportStoryboardZip = async () => {
+    const exportable = storyboardItems.filter(
+      (item) => item.asset?.access_url && !item.asset.is_expired
+    );
+    if (exportable.length === 0) {
+      setSubmitError("No active shots in the Storyboard to export.");
+      return;
+    }
+
+    setSubmitError(null);
+    setIsExportingStoryboard(true);
+    try {
+      const { default: JSZip } = await import("jszip");
+      const zip = new JSZip();
+
+      await Promise.all(
+        exportable.map(async (item, index) => {
+          const asset = item.asset!;
+          const res = await fetch(`/api/assets/${asset.id}/download`);
+          if (!res.ok) return;
+          const blob = await res.blob();
+          const num = String(index + 1).padStart(2, "0");
+          const ext = asset.file_name.split(".").pop() || "mp4";
+          const safeName = asset.file_name
+            .replace(/\.[^.]+$/, "")
+            .replace(/[^a-z0-9-_]/gi, "_")
+            .slice(0, 32);
+          zip.file(`${num}_${safeName}.${ext}`, blob);
+        })
+      );
+
+      const content = await zip.generateAsync({ type: "blob" });
+      const url = URL.createObjectURL(content);
+      const a = document.createElement("a");
+      a.href = url;
+      const safeTitle =
+        project.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/(^-|-$)/g, "") || "makiflow";
+      a.download = `${safeTitle}-storyboard.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to export storyboard ZIP."
+      );
+    } finally {
+      setIsExportingStoryboard(false);
+    }
+  };
+
   const handleExportShotsZip = async () => {
     const exportable = [...generations]
       .reverse()
@@ -601,7 +733,7 @@ export function ProjectStudioShell({
       await Promise.all(
         exportable.map(async (gen, index) => {
           const asset = gen.output_asset!;
-          const res = await fetch(asset.access_url!);
+          const res = await fetch(`/api/assets/${asset.id}/download`);
           if (!res.ok) return;
           const blob = await res.blob();
           const num = String(index + 1).padStart(2, "0");
@@ -719,6 +851,19 @@ export function ProjectStudioShell({
         </div>
       </div>
 
+      <StoryboardStrip
+        items={storyboardItems}
+        isExporting={isExportingStoryboard}
+        onAddAsset={(assetId) => void handleAddToStoryboard(assetId)}
+        onReorder={(orderedIds) => void handleReorderStoryboard(orderedIds)}
+        onRemove={(itemId) => void handleRemoveFromStoryboard(itemId)}
+        onExportStoryboardZip={() => void handleExportStoryboardZip()}
+        onPreviewAsset={(asset) => {
+          setLightboxGen(null);
+          setLightboxAsset(asset);
+        }}
+      />
+
       <MediaFeedGrid
         generations={generations}
         assets={assets}
@@ -727,6 +872,10 @@ export function ProjectStudioShell({
         search={search}
         onSearchChange={setSearch}
         extractingId={extractingId}
+        storyboardAssetIds={new Set(storyboardItems.map((i) => i.asset_id))}
+        onAddToStoryboard={(assetId, genId) =>
+          void handleAddToStoryboard(assetId, genId)
+        }
         isUploadingToGallery={isUploadingToGallery}
         onDropFilesToGallery={(files) => void handleUploadFilesToGallery(files)}
         onPickUploadFiles={() => galleryFileInputRef.current?.click()}

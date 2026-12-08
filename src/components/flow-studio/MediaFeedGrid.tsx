@@ -32,6 +32,8 @@ interface MediaFeedGridProps {
   search: string;
   onSearchChange: (val: string) => void;
   extractingId: string | null;
+  storyboardAssetIds?: Set<string>;
+  onAddToStoryboard?: (assetId: string, generationId?: string) => void;
   isUploadingToGallery?: boolean;
   onDropFilesToGallery: (files: FileList) => void;
   onPickUploadFiles: () => void;
@@ -73,6 +75,8 @@ export function MediaFeedGrid({
   search,
   onSearchChange,
   extractingId,
+  storyboardAssetIds,
+  onAddToStoryboard,
   isUploadingToGallery = false,
   onDropFilesToGallery,
   onPickUploadFiles,
@@ -307,6 +311,16 @@ export function MediaFeedGrid({
                 key={`gen-${entry.item.id}`}
                 generation={entry.item}
                 isExtractingFrame={extractingId === entry.item.id}
+                isInStoryboard={
+                  entry.item.output_asset_id
+                    ? storyboardAssetIds?.has(entry.item.output_asset_id)
+                    : false
+                }
+                onAddToStoryboard={
+                  onAddToStoryboard
+                    ? (assetId, genId) => onAddToStoryboard(assetId, genId)
+                    : undefined
+                }
                 onAddToPrompt={onAddToPrompt}
                 onUseAsStartFrame={onUseAsStartFrame}
                 onUseAsEndFrame={onUseAsEndFrame}
@@ -323,6 +337,12 @@ export function MediaFeedGrid({
               <UploadedAssetCard
                 key={`asset-${entry.item.id}`}
                 asset={entry.item}
+                isInStoryboard={storyboardAssetIds?.has(entry.item.id)}
+                onAddToStoryboard={
+                  onAddToStoryboard
+                    ? (assetId) => onAddToStoryboard(assetId)
+                    : undefined
+                }
                 onAddToPrompt={onAddToPrompt}
                 onUseAsStartFrame={onUseAsStartFrame}
                 onUseAsEndFrame={onUseAsEndFrame}

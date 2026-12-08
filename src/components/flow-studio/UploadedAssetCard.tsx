@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  Check,
+  Clapperboard,
   Clock,
   Download,
   Film,
@@ -20,6 +22,8 @@ import {
 
 interface UploadedAssetCardProps {
   asset: MediaAssetDTO;
+  isInStoryboard?: boolean;
+  onAddToStoryboard?: (assetId: string) => void;
   onAddToPrompt: (asset: MediaAssetDTO) => void;
   onUseAsStartFrame: (asset: MediaAssetDTO) => void;
   onUseAsEndFrame: (asset: MediaAssetDTO) => void;
@@ -46,6 +50,8 @@ function getAspectRatioCss(asset: MediaAssetDTO): string | undefined {
 
 export function UploadedAssetCard({
   asset,
+  isInStoryboard = false,
+  onAddToStoryboard,
   onAddToPrompt,
   onUseAsStartFrame,
   onUseAsEndFrame,
@@ -128,6 +134,7 @@ export function UploadedAssetCard({
             src={asset.access_url}
             alt={asset.file_name}
             loading="lazy"
+            draggable={false}
             onClick={() => onExpandAsset(asset)}
             className="block h-auto w-full cursor-pointer bg-black object-cover transition duration-300 group-hover:scale-[1.02]"
           />
@@ -252,6 +259,30 @@ export function UploadedAssetCard({
             >
               <Mic className="h-3 w-3" />
               Sync VO
+            </button>
+          )}
+
+          {!isAudio && onAddToStoryboard && (
+            <button
+              type="button"
+              onClick={() => onAddToStoryboard(asset.id)}
+              title={
+                isInStoryboard
+                  ? "Already in Storyboard"
+                  : "Add to Storyboard sequence"
+              }
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                isInStoryboard
+                  ? "border-accent/50 bg-accent/15 text-accent"
+                  : "border-border bg-surface-elevated text-muted hover:text-foreground"
+              }`}
+            >
+              {isInStoryboard ? (
+                <Check className="h-3 w-3" />
+              ) : (
+                <Clapperboard className="h-3 w-3" />
+              )}
+              {isInStoryboard ? "In Storyboard" : "+ Storyboard"}
             </button>
           )}
 

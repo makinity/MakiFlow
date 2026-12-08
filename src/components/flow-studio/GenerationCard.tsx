@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
+  Check,
+  Clapperboard,
   Clock,
   Download,
   Film,
@@ -26,6 +28,8 @@ import { isPolicyFlaggedError } from "@/utils/moderation";
 interface GenerationCardProps {
   generation: GenerationCardDTO;
   isExtractingFrame: boolean;
+  isInStoryboard?: boolean;
+  onAddToStoryboard?: (assetId: string, generationId: string) => void;
   onAddToPrompt: (asset: MediaAssetDTO) => void;
   onUseAsStartFrame: (asset: MediaAssetDTO) => void;
   onUseAsEndFrame: (asset: MediaAssetDTO) => void;
@@ -136,6 +140,8 @@ function GenerationProgressOverlay({
 export function GenerationCard({
   generation,
   isExtractingFrame,
+  isInStoryboard = false,
+  onAddToStoryboard,
   onAddToPrompt,
   onUseAsStartFrame,
   onUseAsEndFrame,
@@ -380,6 +386,7 @@ export function GenerationCard({
           <img
             src={output.access_url}
             alt={generation.prompt || "Generated image"}
+            draggable={false}
             className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
           />
         )}
@@ -531,6 +538,30 @@ export function GenerationCard({
             <RotateCcw className="h-3 w-3" />
             Reuse
           </button>
+
+          {onAddToStoryboard && (
+            <button
+              type="button"
+              onClick={() => onAddToStoryboard(output.id, generation.id)}
+              title={
+                isInStoryboard
+                  ? "Already in Storyboard"
+                  : "Add shot to Storyboard sequence"
+              }
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                isInStoryboard
+                  ? "border-accent/50 bg-accent/15 text-accent"
+                  : "border-border bg-surface-elevated text-muted hover:text-foreground"
+              }`}
+            >
+              {isInStoryboard ? (
+                <Check className="h-3 w-3" />
+              ) : (
+                <Clapperboard className="h-3 w-3" />
+              )}
+              {isInStoryboard ? "In Storyboard" : "+ Storyboard"}
+            </button>
+          )}
 
           <a
             href={output.access_url}
