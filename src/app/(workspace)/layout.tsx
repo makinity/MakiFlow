@@ -44,7 +44,16 @@ export default async function WorkspaceLayout({
                 </Link>
               )}
               <ThemeToggle />
-              {auth && <SignOutButton email={auth.profile.full_name || auth.email} />}
+              {auth ? (
+                <SignOutButton email={auth.profile.full_name || auth.email} />
+              ) : (
+                <Link
+                  href="/login"
+                  className="inline-flex items-center rounded-full bg-accent px-3.5 py-1.5 text-xs font-medium text-accent-foreground transition hover:opacity-90"
+                >
+                  Sign In
+                </Link>
+              )}
             </div>
           </div>
         </header>
