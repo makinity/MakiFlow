@@ -6,6 +6,7 @@ import type { MediaAssetDTO } from "@/services/storage.service";
 
 interface LightboxModalProps {
   generation: GenerationCardDTO | null;
+  asset?: MediaAssetDTO | null;
   onClose: () => void;
   onUseAsStartFrame: (asset: MediaAssetDTO) => void;
   onGrabLastFrame: (generation: GenerationCardDTO) => void;
@@ -15,16 +16,22 @@ interface LightboxModalProps {
 
 export function LightboxModal({
   generation,
+  asset: standaloneAsset = null,
   onClose,
   onUseAsStartFrame,
   onGrabLastFrame,
   onTogglePin,
   onReusePrompt,
 }: LightboxModalProps) {
-  if (!generation || !generation.output_asset?.access_url) return null;
+  const asset = generation?.output_asset ?? standaloneAsset;
+  if (!asset?.access_url) return null;
 
-  const asset = generation.output_asset;
   const isVideo = asset.asset_type === "video";
+  const titleLabel = generation
+    ? generation.model?.display_name ?? "Preview"
+    : asset.source_type === "extracted_frame"
+      ? "Extracted Frame"
+      : "Uploaded Reference";
 
   return (
     <div
@@ -37,10 +44,8 @@ export function LightboxModal({
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-3">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold">
-              {generation.model?.display_name ?? "Preview"}
-            </span>
-            {generation.audio_asset && (
+            <span className="text-sm font-semibold">{titleLabel}</span>
+            {generation?.audio_asset && (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs text-emerald-400">
                 <Mic className="h-3 w-3" />
                 {generation.audio_asset.file_name}
@@ -68,7 +73,7 @@ export function LightboxModal({
           ) : (
             <img
               src={asset.access_url ?? undefined}
-              alt={generation.prompt || "Preview"}
+              alt={generation?.prompt || asset.file_name || "Preview"}
               className="max-h-[65vh] w-auto object-contain"
             />
           )}
@@ -76,7 +81,9 @@ export function LightboxModal({
 
         <div className="space-y-3 border-t border-border px-5 py-4">
           <p className="text-sm text-foreground">
-            {generation.prompt || "(No text prompt — VO / Frame driven)"}
+            {generation
+              ? generation.prompt || "(No text prompt — VO / Frame driven)"
+              : asset.file_name}
           </p>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -92,7 +99,7 @@ export function LightboxModal({
                 <Play className="h-3.5 w-3.5" />
                 Use as Start Frame
               </button>
-            ) : (
+            ) : generation ? (
               <button
                 type="button"
                 onClick={() => {
@@ -104,7 +111,7 @@ export function LightboxModal({
                 <Scissors className="h-3.5 w-3.5" />
                 Grab Last Frame
               </button>
-            )}
+            ) : null}
 
             <button
               type="button"
@@ -115,17 +122,19 @@ export function LightboxModal({
               {asset.is_pinned ? "Pinned (Permanent)" : "Pin Permanently"}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                onReusePrompt(generation);
-                onClose();
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-4 py-1.5 text-xs font-medium"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reuse Prompt
-            </button>
+            {generation && (
+              <button
+                type="button"
+                onClick={() => {
+                  onReusePrompt(generation);
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-4 py-1.5 text-xs font-medium"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reuse Prompt
+              </button>
+            )}
 
             <a
               href={asset.access_url ?? undefined}

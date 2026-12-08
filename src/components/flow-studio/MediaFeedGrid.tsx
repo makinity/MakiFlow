@@ -1,10 +1,19 @@
 "use client";
 
-import { Search, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  Loader2,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import type { GenerationCardDTO } from "@/services/generation.service";
 import type { MediaAssetDTO } from "@/services/storage.service";
 import { isPolicyFlaggedError } from "@/utils/moderation";
 import { GenerationCard } from "./GenerationCard";
+import { UploadedAssetCard } from "./UploadedAssetCard";
 
 export type FeedFilter =
   | "all"
@@ -17,17 +26,24 @@ export type FeedFilter =
 
 interface MediaFeedGridProps {
   generations: GenerationCardDTO[];
+  assets: MediaAssetDTO[];
   filter: FeedFilter;
   onFilterChange: (next: FeedFilter) => void;
   search: string;
   onSearchChange: (val: string) => void;
   extractingId: string | null;
+  isUploadingToGallery?: boolean;
+  onDropFilesToGallery: (files: FileList) => void;
+  onPickUploadFiles: () => void;
   onAddToPrompt: (asset: MediaAssetDTO) => void;
   onUseAsStartFrame: (asset: MediaAssetDTO) => void;
   onUseAsEndFrame: (asset: MediaAssetDTO) => void;
   onGrabLastFrame: (generation: GenerationCardDTO) => void;
   onSyncWithVo: (asset: MediaAssetDTO) => void;
+  onUseAudioAsset: (asset: MediaAssetDTO) => void;
   onTogglePin: (asset: MediaAssetDTO) => void;
+  onDeleteAsset: (asset: MediaAssetDTO) => void;
+  onExpandAsset: (asset: MediaAssetDTO) => void;
   onReusePrompt: (generation: GenerationCardDTO) => void;
   onMoveToTrash: (generation: GenerationCardDTO) => void;
   onRestoreFromTrash: (generation: GenerationCardDTO) => void;
@@ -45,25 +61,50 @@ const FILTERS: { id: FeedFilter; label: string }[] = [
   { id: "trash", label: "Bin" },
 ];
 
+type FeedEntry =
+  | { kind: "generation"; createdAt: number; item: GenerationCardDTO }
+  | { kind: "asset"; createdAt: number; item: MediaAssetDTO };
+
 export function MediaFeedGrid({
   generations,
+  assets,
   filter,
   onFilterChange,
   search,
   onSearchChange,
   extractingId,
+  isUploadingToGallery = false,
+  onDropFilesToGallery,
+  onPickUploadFiles,
   onAddToPrompt,
   onUseAsStartFrame,
   onUseAsEndFrame,
   onGrabLastFrame,
   onSyncWithVo,
+  onUseAudioAsset,
   onTogglePin,
+  onDeleteAsset,
+  onExpandAsset,
   onReusePrompt,
   onMoveToTrash,
   onRestoreFromTrash,
   onDeleteForever,
   onExpand,
 }: MediaFeedGridProps) {
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const dragDepthRef = useRef(0);
+
+  const generationOutputIds = new Set(
+    generations
+      .map((g) => g.output_asset_id)
+      .filter((id): id is string => Boolean(id))
+  );
+
+  // Uploaded / extracted assets that are not already represented as generation output cards
+  const standaloneAssets = assets.filter(
+    (a) => a.source_type !== "ai_generated" && !generationOutputIds.has(a.id)
+  );
+
   const binCount = generations.filter((g) => Boolean(g.deleted_at)).length;
   const flaggedCount = generations.filter(
     (g) =>
@@ -72,7 +113,9 @@ export function MediaFeedGrid({
       isPolicyFlaggedError(g.error_message)
   ).length;
 
-  const filtered = generations.filter((gen) => {
+  const trimmedQuery = search.trim().toLowerCase();
+
+  const filteredGenerations = generations.filter((gen) => {
     const isTrashed = Boolean(gen.deleted_at);
     if (filter === "trash") {
       if (!isTrashed) return false;
@@ -80,12 +123,11 @@ export function MediaFeedGrid({
       return false;
     }
 
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      const matchesPrompt = gen.prompt.toLowerCase().includes(q);
+    if (trimmedQuery) {
+      const matchesPrompt = gen.prompt.toLowerCase().includes(trimmedQuery);
       const matchesModel = (gen.model?.display_name ?? "")
         .toLowerCase()
-        .includes(q);
+        .includes(trimmedQuery);
       if (!matchesPrompt && !matchesModel) return false;
     }
 
@@ -101,8 +143,86 @@ export function MediaFeedGrid({
     return true;
   });
 
+  const filteredAssets = standaloneAssets.filter((asset) => {
+    if (filter === "trash" || filter === "flagged") return false;
+
+    if (trimmedQuery) {
+      if (!asset.file_name.toLowerCase().includes(trimmedQuery)) return false;
+    }
+
+    if (filter === "image") return asset.asset_type === "image";
+    if (filter === "video") return asset.asset_type === "video";
+    if (filter === "pinned") return asset.is_pinned;
+    if (filter === "expired") return Boolean(asset.is_expired);
+    return true;
+  });
+
+  const timeline: FeedEntry[] = [
+    ...filteredGenerations.map((item) => ({
+      kind: "generation" as const,
+      createdAt: new Date(item.created_at).getTime(),
+      item,
+    })),
+    ...filteredAssets.map((item) => ({
+      kind: "asset" as const,
+      createdAt: new Date(item.created_at).getTime(),
+      item,
+    })),
+  ].sort((a, b) => b.createdAt - a.createdAt);
+
+  const isEmptyProject =
+    generations.length === 0 && standaloneAssets.length === 0;
+
+  const isExternalFileDrag = (e: React.DragEvent) =>
+    e.dataTransfer.types.includes("Files") &&
+    !e.dataTransfer.types.includes("application/makiflow-asset-id");
+
   return (
-    <div className="space-y-5">
+    <div
+      className="relative min-h-[55vh] space-y-5"
+      onDragEnter={(e) => {
+        if (!isExternalFileDrag(e)) return;
+        e.preventDefault();
+        dragDepthRef.current += 1;
+        setIsDraggingFiles(true);
+      }}
+      onDragOver={(e) => {
+        if (!isExternalFileDrag(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDragLeave={(e) => {
+        if (!isExternalFileDrag(e)) return;
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) {
+          setIsDraggingFiles(false);
+        }
+      }}
+      onDrop={(e) => {
+        if (!isExternalFileDrag(e)) return;
+        e.preventDefault();
+        dragDepthRef.current = 0;
+        setIsDraggingFiles(false);
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          onDropFilesToGallery(e.dataTransfer.files);
+        }
+      }}
+    >
+      {/* Workspace Drag-and-Drop Overlay */}
+      {isDraggingFiles && (
+        <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-black/45 p-6 backdrop-blur-[2px]">
+          <div className="flex flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-accent bg-surface/95 px-10 py-8 text-center shadow-2xl">
+            <Upload className="h-8 w-8 text-accent" />
+            <p className="text-sm font-semibold text-foreground">
+              Drop files to add to Project Gallery
+            </p>
+            <p className="text-xs text-muted">
+              Images, videos, and .mp3 voiceovers upload to R2 and appear right here
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Filter + Prompt Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -118,7 +238,9 @@ export function MediaFeedGrid({
               }`}
             >
               {f.id === "trash" && <Trash2 className="h-3 w-3" />}
-              {f.id === "flagged" && <ShieldAlert className="h-3 w-3 text-amber-400" />}
+              {f.id === "flagged" && (
+                <ShieldAlert className="h-3 w-3 text-amber-400" />
+              )}
               {f.label}
               {f.id === "flagged" && flaggedCount > 0 && (
                 <span className="rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[10px] text-amber-300">
@@ -140,47 +262,78 @@ export function MediaFeedGrid({
             type="search"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Filter by prompt or model..."
+            placeholder="Filter by prompt, model, or filename..."
             className="w-full rounded-full border border-border bg-surface py-1.5 pr-4 pl-9 text-xs outline-none placeholder:text-muted focus:border-foreground/40"
           />
         </div>
       </div>
 
+      {/* Upload banner when actively uploading directly to gallery */}
+      {isUploadingToGallery && (
+        <div className="flex items-center gap-2 rounded-2xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-xs text-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+          <span>Uploading files to Cloudflare R2 gallery...</span>
+        </div>
+      )}
+
       {/* Feed Grid */}
-      {filtered.length === 0 ? (
+      {timeline.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border bg-surface/50 px-6 py-24 text-center">
           <Sparkles className="h-9 w-9 text-muted opacity-60" />
           <h2 className="mt-4 text-base font-medium">
-            {generations.length === 0
-              ? "Ready to generate in Flow"
-              : "No matching shots"}
+            {isEmptyProject ? "Ready to generate or upload in Flow" : "No matching media"}
           </h2>
           <p className="mt-1.5 max-w-md text-xs text-muted">
-            {generations.length === 0
-              ? "Start in Create Image mode below, then hover any finished keyframe to send it to Start Frame or sync it with an .mp3 VO."
-              : "Try switching the filter tab or clearing your prompt search."}
+            {isEmptyProject
+              ? "Drag & drop images, clips, or .mp3 files from File Explorer right onto this canvas, or generate a keyframe in Create Image mode below."
+              : "Try switching the filter tab or clearing your search."}
           </p>
+          {isEmptyProject && (
+            <button
+              type="button"
+              onClick={onPickUploadFiles}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-4 py-2 text-xs font-medium text-foreground transition hover:border-foreground/40"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Upload from File Explorer
+            </button>
+          )}
         </div>
       ) : (
         <div className="columns-1 gap-4 sm:columns-2 lg:columns-3">
-          {filtered.map((gen) => (
-            <GenerationCard
-              key={gen.id}
-              generation={gen}
-              isExtractingFrame={extractingId === gen.id}
-              onAddToPrompt={onAddToPrompt}
-              onUseAsStartFrame={onUseAsStartFrame}
-              onUseAsEndFrame={onUseAsEndFrame}
-              onGrabLastFrame={onGrabLastFrame}
-              onSyncWithVo={onSyncWithVo}
-              onTogglePin={onTogglePin}
-              onReusePrompt={onReusePrompt}
-              onMoveToTrash={onMoveToTrash}
-              onRestoreFromTrash={onRestoreFromTrash}
-              onDeleteForever={onDeleteForever}
-              onExpand={onExpand}
-            />
-          ))}
+          {timeline.map((entry) =>
+            entry.kind === "generation" ? (
+              <GenerationCard
+                key={`gen-${entry.item.id}`}
+                generation={entry.item}
+                isExtractingFrame={extractingId === entry.item.id}
+                onAddToPrompt={onAddToPrompt}
+                onUseAsStartFrame={onUseAsStartFrame}
+                onUseAsEndFrame={onUseAsEndFrame}
+                onGrabLastFrame={onGrabLastFrame}
+                onSyncWithVo={onSyncWithVo}
+                onTogglePin={onTogglePin}
+                onReusePrompt={onReusePrompt}
+                onMoveToTrash={onMoveToTrash}
+                onRestoreFromTrash={onRestoreFromTrash}
+                onDeleteForever={onDeleteForever}
+                onExpand={onExpand}
+              />
+            ) : (
+              <UploadedAssetCard
+                key={`asset-${entry.item.id}`}
+                asset={entry.item}
+                onAddToPrompt={onAddToPrompt}
+                onUseAsStartFrame={onUseAsStartFrame}
+                onUseAsEndFrame={onUseAsEndFrame}
+                onSyncWithVo={onSyncWithVo}
+                onUseAudioAsset={onUseAudioAsset}
+                onTogglePin={onTogglePin}
+                onDeleteAsset={onDeleteAsset}
+                onExpandAsset={onExpandAsset}
+              />
+            )
+          )}
         </div>
       )}
     </div>

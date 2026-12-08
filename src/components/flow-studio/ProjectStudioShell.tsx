@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowLeft, Download, FolderOpen, Loader2 } from "lucide-react";
+import { ArrowLeft, Download, FolderOpen, Loader2, Upload } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { IngredientsDrawer } from "@/components/ingredients-bin/IngredientsDrawer";
 import {
   FloatingPromptBar,
@@ -46,10 +46,13 @@ export function ProjectStudioShell({
   const [isBinOpen, setIsBinOpen] = useState(false);
   const [pickerSlot, setPickerSlot] = useState<PickerSlot | null>(null);
   const [lightboxGen, setLightboxGen] = useState<GenerationCardDTO | null>(null);
+  const [lightboxAsset, setLightboxAsset] = useState<MediaAssetDTO | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [isUploadingToGallery, setIsUploadingToGallery] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [draft, setDraft] = useState<PromptDraftState>({
     mode: "create_image",
@@ -427,6 +430,77 @@ export function ProjectStudioShell({
     });
   };
 
+  const handleUseAudioAsset = (asset: MediaAssetDTO) => {
+    setDraft((prev) => {
+      const currentSupportsVo = models.find(
+        (m) => m.id === prev.modelId
+      )?.supports_audio_vo;
+      const voModel = currentSupportsVo
+        ? prev.modelId
+        : models.find((m) => m.supports_audio_vo)?.id ?? prev.modelId;
+      return {
+        ...prev,
+        mode: "voiceover_sync",
+        modelId: voModel,
+        audioVo: asset,
+      };
+    });
+  };
+
+  const handleDeleteAsset = async (asset: MediaAssetDTO) => {
+    if (
+      !window.confirm(
+        `Permanently delete "${asset.file_name}" from Cloudflare R2?`
+      )
+    ) {
+      return;
+    }
+
+    const res = await fetch(`/api/assets/${asset.id}`, { method: "DELETE" });
+    if (!res.ok) {
+      setSubmitError("Failed to delete asset from R2.");
+      return;
+    }
+
+    setAssets((prev) => prev.filter((a) => a.id !== asset.id));
+    setDraft((prev) => ({
+      ...prev,
+      startFrame: prev.startFrame?.id === asset.id ? null : prev.startFrame,
+      endFrame: prev.endFrame?.id === asset.id ? null : prev.endFrame,
+      sourceVideo: prev.sourceVideo?.id === asset.id ? null : prev.sourceVideo,
+      audioVo: prev.audioVo?.id === asset.id ? null : prev.audioVo,
+      ingredients: prev.ingredients.filter((i) => i.id !== asset.id),
+    }));
+  };
+
+  const handleUploadFilesToGallery = async (files: FileList) => {
+    const list = Array.from(files);
+    if (list.length === 0) return;
+
+    setSubmitError(null);
+    setIsUploadingToGallery(true);
+    try {
+      for (const file of list) {
+        const assetType = inferAssetTypeFromFile(file);
+        const uploaded = await uploadProjectAssetFile({
+          file,
+          projectId: project.id,
+          preferredMode: assetType === "audio" ? "vo" : "ingredient",
+        });
+        setAssets((prev) => [uploaded, ...prev]);
+      }
+      if (filter === "flagged" || filter === "trash" || filter === "expired") {
+        setFilter("all");
+      }
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to upload file to gallery."
+      );
+    } finally {
+      setIsUploadingToGallery(false);
+    }
+  };
+
   const handleDropExternalFiles = async (
     files: FileList,
     explicitSlot?: PickerSlot
@@ -590,6 +664,35 @@ export function ProjectStudioShell({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={galleryFileInputRef}
+            type="file"
+            multiple
+            accept="image/*,video/*,audio/*"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files && e.target.files.length > 0) {
+                void handleUploadFilesToGallery(e.target.files);
+                e.target.value = "";
+              }
+            }}
+          />
+
+          <button
+            type="button"
+            disabled={isUploadingToGallery}
+            onClick={() => galleryFileInputRef.current?.click()}
+            title="Upload images, clips, or .mp3 VOs straight into Project Gallery"
+            className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium transition hover:bg-surface-elevated disabled:opacity-50"
+          >
+            {isUploadingToGallery ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Upload className="h-3.5 w-3.5" />
+            )}
+            Upload Media
+          </button>
+
           <button
             type="button"
             disabled={isExporting}
@@ -618,22 +721,35 @@ export function ProjectStudioShell({
 
       <MediaFeedGrid
         generations={generations}
+        assets={assets}
         filter={filter}
         onFilterChange={setFilter}
         search={search}
         onSearchChange={setSearch}
         extractingId={extractingId}
+        isUploadingToGallery={isUploadingToGallery}
+        onDropFilesToGallery={(files) => void handleUploadFilesToGallery(files)}
+        onPickUploadFiles={() => galleryFileInputRef.current?.click()}
         onAddToPrompt={handleAddToPrompt}
         onUseAsStartFrame={handleUseAsStartFrame}
         onUseAsEndFrame={handleUseAsEndFrame}
         onGrabLastFrame={(gen) => void handleGrabLastFrame(gen)}
         onSyncWithVo={handleSyncWithVo}
+        onUseAudioAsset={handleUseAudioAsset}
         onTogglePin={(asset) => void handleTogglePin(asset)}
+        onDeleteAsset={(asset) => void handleDeleteAsset(asset)}
+        onExpandAsset={(asset) => {
+          setLightboxGen(null);
+          setLightboxAsset(asset);
+        }}
         onReusePrompt={handleReusePrompt}
         onMoveToTrash={(gen) => void handleMoveToTrash(gen)}
         onRestoreFromTrash={(gen) => void handleRestoreFromTrash(gen)}
         onDeleteForever={(gen) => void handleDeleteForever(gen)}
-        onExpand={setLightboxGen}
+        onExpand={(gen) => {
+          setLightboxAsset(null);
+          setLightboxGen(gen);
+        }}
       />
 
       <FloatingPromptBar
@@ -687,7 +803,11 @@ export function ProjectStudioShell({
 
       <LightboxModal
         generation={lightboxGen}
-        onClose={() => setLightboxGen(null)}
+        asset={lightboxAsset}
+        onClose={() => {
+          setLightboxGen(null);
+          setLightboxAsset(null);
+        }}
         onUseAsStartFrame={handleUseAsStartFrame}
         onGrabLastFrame={(gen) => void handleGrabLastFrame(gen)}
         onTogglePin={(asset) => void handleTogglePin(asset)}
