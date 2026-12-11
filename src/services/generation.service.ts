@@ -29,10 +29,8 @@ import {
 } from "@/repositories/generation.repository";
 import { getModelByIdRepo } from "@/repositories/model.repository";
 import { getProjectByIdRepo } from "@/repositories/project.repository";
-import {
-  buildKieCreateTaskInput,
-  parseKieTaskPayload,
-} from "@/services/kie-adapter.service";
+import { buildProviderCreateTaskInput } from "@/services/ai-provider.service";
+import { parseKieTaskPayload } from "@/services/kie-adapter.service";
 import {
   attachAccessUrl,
   computeExpiryIso,
@@ -278,7 +276,7 @@ export async function createGenerationBatchService(
   const finalDuration = effectiveDuration ?? input.duration;
   const batchId = crypto.randomUUID();
 
-  const kieInput = buildKieCreateTaskInput(model, {
+  const kieInput = buildProviderCreateTaskInput(model, {
     mode: input.mode,
     prompt: input.prompt,
     aspectRatio: input.aspectRatio,
