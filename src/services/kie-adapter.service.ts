@@ -49,19 +49,39 @@ export function buildKieCreateTaskInput(
     };
   }
 
-  // 3. ByteDance Seedance (multimodal frames + ingredients + optional audio ref)
+  // 3. ByteDance Seedance 2.5 (multimodal reference_audio_urls + reference_image_urls OR frame-to-frame)
   if (kieId.includes("seedance")) {
+    const hasAudioOrRefs =
+      Boolean(inputs.audioUrl) || inputs.ingredientUrls.length > 0;
+
+    if (hasAudioOrRefs) {
+      const refImages = [
+        ...(inputs.startFrameUrl ? [inputs.startFrameUrl] : []),
+        ...(inputs.endFrameUrl ? [inputs.endFrameUrl] : []),
+        ...inputs.ingredientUrls,
+      ].slice(0, 9);
+
+      return {
+        prompt: inputs.prompt,
+        aspect_ratio: inputs.aspectRatio ?? "9:16",
+        ...(inputs.duration ? { duration: inputs.duration } : {}),
+        ...(inputs.resolution ? { resolution: inputs.resolution } : {}),
+        ...(refImages.length > 0 ? { reference_image_urls: refImages } : {}),
+        ...(inputs.audioUrl ? { reference_audio_urls: [inputs.audioUrl] } : {}),
+        generate_audio: inputs.audioUrl ? true : Boolean(inputs.soundEnabled),
+      };
+    }
+
     return {
       prompt: inputs.prompt,
       aspect_ratio: inputs.aspectRatio ?? "9:16",
-      ...(inputs.duration ? { duration: String(inputs.duration) } : {}),
+      ...(inputs.duration ? { duration: inputs.duration } : {}),
       ...(inputs.resolution ? { resolution: inputs.resolution } : {}),
-      ...(inputs.startFrameUrl ? { image_url: inputs.startFrameUrl } : {}),
-      ...(inputs.endFrameUrl ? { tail_image_url: inputs.endFrameUrl } : {}),
-      ...(inputs.ingredientUrls.length > 0
-        ? { reference_images: inputs.ingredientUrls }
+      ...(inputs.startFrameUrl ? { first_frame_url: inputs.startFrameUrl } : {}),
+      ...(inputs.endFrameUrl ? { last_frame_url: inputs.endFrameUrl } : {}),
+      ...(inputs.soundEnabled !== undefined
+        ? { generate_audio: inputs.soundEnabled }
         : {}),
-      ...(inputs.audioUrl ? { audio_url: inputs.audioUrl } : {}),
     };
   }
 
